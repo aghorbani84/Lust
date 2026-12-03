@@ -1,0 +1,31 @@
+@import 'tailwindcss';
+
+@source '../js';
+
+@source not '../../src';
+@source not '../../storage';
+@source not '../../target';
+
+@theme {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+
+    /*
+     * LUST identity — Obsidian & Champagne Gold.
+     * Dark-first: obsidian carries every surface, champagne gold accents every highlight.
+     */
+    --color-obsidian-950: #08080d;
+    --color-obsidian-900: #0e0e16;
+    --color-obsidian-800: #16161f;
+    --color-obsidian-700: #22222e;
+    --color-obsidian-600: #31313f;
+
+    --color-champagne-100: #fbf5e4;
+    --color-champagne-200: #f4e7c5;
+    --color-champagne-300: #ebd5a0;
+    --color-champagne-400: #e0c27d;
+    --color-champagne-500: #d9b96a;
+    --color-champagne-600: #b4924a;
+}
