@@ -49,16 +49,6 @@ jobs:
               continue-on-error: true
               run: cargo fmt --all --check > fmt.diff 2>&1
 
-            - name: Publish formatting diff
-              if: steps.fmt.outcome == 'failure'
-              run: |
-                { echo '### cargo fmt --check'; echo '```diff'; cat fmt.diff; echo '```'; } > ci-report.md
-                gh pr comment "${{ github.event.pull_request.number }}" --body-file ci-report.md --repo "$GITHUB_REPOSITORY"
-
-            - name: Fail on formatting
-              if: steps.fmt.outcome == 'failure'
-              run: exit 1
-
             - uses: Swatinem/rust-cache@v2
               with:
                   cache-on-failure: true
@@ -67,34 +57,44 @@ jobs:
               id: clippy
               continue-on-error: true
               run: |
-                set -o pipefail
-                cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy.log
-
-            - name: Publish lint output
-              if: steps.clippy.outcome == 'failure'
-              run: |
-                { echo '### cargo clippy'; echo '```'; tail -n 120 clippy.log; echo '```'; } > ci-report.md
-                gh pr comment "${{ github.event.pull_request.number }}" --body-file ci-report.md --repo "$GITHUB_REPOSITORY"
-
-            - name: Fail on lint
-              if: steps.clippy.outcome == 'failure'
-              run: exit 1
+                  set -o pipefail
+                  cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy.log
 
             - name: Test
               id: test
               continue-on-error: true
               run: |
-                set -o pipefail
-                cargo test 2>&1 | tee test.log
+                  set -o pipefail
+                  cargo test 2>&1 | tee test.log
 
-            - name: Publish test output
-              if: steps.test.outcome == 'failure'
+            # Runner logs are not reachable from every contributor environment; mirror
+            # failure output to the pull request so it stays debuggable.
+            - name: Publish diagnostics
+              if: steps.fmt.outcome == 'failure' || steps.clippy.outcome == 'failure' || steps.test.outcome == 'failure'
+              env:
+                  GH_TOKEN: ${{ github.token }}
               run: |
-                { echo '### cargo test'; echo '```'; tail -n 150 test.log; echo '```'; } > ci-report.md
-                gh pr comment "${{ github.event.pull_request.number }}" --body-file ci-report.md --repo "$GITHUB_REPOSITORY"
+                  : > ci-report.md
+                  if [ '${{ steps.fmt.outcome }}' = 'failure' ]; then
+                      { echo '### cargo fmt --check'; echo '```diff'; cat fmt.diff; echo '```'; } >> ci-report.md
+                  fi
+                  if [ '${{ steps.clippy.outcome }}' = 'failure' ]; then
+                      { echo; echo '### cargo clippy'; echo '```'; tail -n 120 clippy.log; echo '```'; } >> ci-report.md
+                  fi
+                  if [ '${{ steps.test.outcome }}' = 'failure' ]; then
+                      { echo; echo '### cargo test'; echo '```'; tail -n 150 test.log; echo '```'; } >> ci-report.md
+                  fi
+                  python3 -c 'import json,sys; json.dump({"body": open("ci-report.md").read()}, open("ci-report.json", "w"))'
+                  code=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
+                      -H "Authorization: Bearer $GH_TOKEN" \
+                      -H 'Accept: application/vnd.github+json' \
+                      "https://api.github.com/repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/comments" \
+                      -d @ci-report.json)
+                  echo "publish status: $code"
+                  [ "$code" = '201' ]
 
-            - name: Fail on tests
-              if: steps.test.outcome == 'failure'
+            - name: Fail on rust checks
+              if: steps.fmt.outcome == 'failure' || steps.clippy.outcome == 'failure' || steps.test.outcome == 'failure'
               run: exit 1
 
     frontend:
