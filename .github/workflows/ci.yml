@@ -84,7 +84,7 @@ jobs:
                   if [ '${{ steps.test.outcome }}' = 'failure' ]; then
                       { echo; echo '### cargo test'; echo '```'; tail -n 150 test.log; echo '```'; } >> ci-report.md
                   fi
-                  python3 -c 'import json,sys; json.dump({"body": open("ci-report.md").read()}, open("ci-report.json", "w"))'
+                  jq -Rs '{body: .}' ci-report.md > ci-report.json
                   code=$(curl -sS -o resp.json -w '%{http_code}' -X POST \
                       -H "Authorization: Bearer $GH_TOKEN" \
                       -H 'Accept: application/vnd.github+json' \
