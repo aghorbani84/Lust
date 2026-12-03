@@ -8,6 +8,7 @@ on:
 
 permissions:
     contents: read
+    pull-requests: write
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,17 +45,57 @@ jobs:
                   components: rustfmt, clippy
 
             - name: Check formatting
-              run: cargo fmt --check
+              id: fmt
+              continue-on-error: true
+              run: cargo fmt --all --check > fmt.diff 2>&1
+
+            - name: Publish formatting diff
+              if: steps.fmt.outcome == 'failure'
+              run: |
+                { echo '### cargo fmt --check'; echo '```diff'; cat fmt.diff; echo '```'; } > ci-report.md
+                gh pr comment "${{ github.event.pull_request.number }}" --body-file ci-report.md --repo "$GITHUB_REPOSITORY"
+
+            - name: Fail on formatting
+              if: steps.fmt.outcome == 'failure'
+              run: exit 1
 
             - uses: Swatinem/rust-cache@v2
               with:
                   cache-on-failure: true
 
             - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
+              id: clippy
+              continue-on-error: true
+              run: |
+                set -o pipefail
+                cargo clippy --all-targets -- -D warnings 2>&1 | tee clippy.log
+
+            - name: Publish lint output
+              if: steps.clippy.outcome == 'failure'
+              run: |
+                { echo '### cargo clippy'; echo '```'; tail -n 120 clippy.log; echo '```'; } > ci-report.md
+                gh pr comment "${{ github.event.pull_request.number }}" --body-file ci-report.md --repo "$GITHUB_REPOSITORY"
+
+            - name: Fail on lint
+              if: steps.clippy.outcome == 'failure'
+              run: exit 1
 
             - name: Test
-              run: cargo test
+              id: test
+              continue-on-error: true
+              run: |
+                set -o pipefail
+                cargo test 2>&1 | tee test.log
+
+            - name: Publish test output
+              if: steps.test.outcome == 'failure'
+              run: |
+                { echo '### cargo test'; echo '```'; tail -n 150 test.log; echo '```'; } > ci-report.md
+                gh pr comment "${{ github.event.pull_request.number }}" --body-file ci-report.md --repo "$GITHUB_REPOSITORY"
+
+            - name: Fail on tests
+              if: steps.test.outcome == 'failure'
+              run: exit 1
 
     frontend:
         name: Frontend
